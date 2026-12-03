@@ -188,26 +188,29 @@ T['ascii']['循環の輪は root 代わりの 1 人から描く'] = function()
 end
 
 T['ascii']['ビューポートに収まらないときは行間を詰める'] = function()
-	local jgf = { nodes = { { id = 'solo-a' }, { id = 'solo-b' } }, edges = {} }
-	-- lines と columns が小さいと高さの予算を超えるので、棚間の空行が詰められる
+	local jgf = {
+		nodes = { { id = 'solo-a' }, { id = 'solo-b' }, { id = 'solo-c' }, { id = 'solo-d' } },
+		edges = {},
+	}
+	-- lines が小さいと高さの予算を超えるので、棚間の空行が詰められる
 	local saved_lines, saved_cols = vim.o.lines, vim.o.columns
 	vim.o.lines = 13
-	vim.o.columns = 30 -- 幅が狭く 1 棚 1 木になる
+	vim.o.columns = 40 -- 1 棚 2 木 × 2 棚。ゆとりありなら 7 行で予算 (6) を超える
 	local lines = graph.apply('ascii', jgf)
 	vim.o.lines, vim.o.columns = saved_lines, saved_cols
-	local ya, yb
+	local ya, yd
 	for i, l in ipairs(lines) do
 		if l:find('solo-a', 1, true) then
 			ya = i
 		end
-		if l:find('solo-b', 1, true) then
-			yb = i
+		if l:find('solo-d', 1, true) then
+			yd = i
 		end
 	end
-	eq(ya ~= nil and yb ~= nil, true)
-	-- 詰め描画: 3 行の棚が 2 つ、隙間無し (ゆとりありなら 7 行)
+	eq(ya ~= nil and yd ~= nil, true)
+	-- 詰め描画: 3 行の棚が 2 つ、棚間の空行なし (ゆとりありなら 7 行)
 	eq(#lines, 6)
-	eq(yb - ya, 3)
+	eq(yd - ya, 3)
 end
 
 -- ---- dot view ----
