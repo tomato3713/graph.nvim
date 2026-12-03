@@ -189,11 +189,12 @@ end
 
 T['ascii']['ビューポートに収まらないときは行間を詰める'] = function()
 	local jgf = { nodes = { { id = 'solo-a' }, { id = 'solo-b' } }, edges = {} }
-	-- lines が小さいと高さの予算を超えるので、棚間の空行が詰められる
-	local saved = vim.o.lines
+	-- lines と columns が小さいと高さの予算を超えるので、棚間の空行が詰められる
+	local saved_lines, saved_cols = vim.o.lines, vim.o.columns
 	vim.o.lines = 13
+	vim.o.columns = 30 -- 幅が狭く 1 棚 1 木になる
 	local lines = graph.apply('ascii', jgf)
-	vim.o.lines = saved
+	vim.o.lines, vim.o.columns = saved_lines, saved_cols
 	local ya, yb
 	for i, l in ipairs(lines) do
 		if l:find('solo-a', 1, true) then
