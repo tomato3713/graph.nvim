@@ -47,7 +47,7 @@ local cdraw = function(canvas, y, x, ch)
 	end
 end
 
---- ツリーを描く。既出のノードは ↪ 参照 (1 行) になる。
+--- ツリーを描く。既出のノードへの戻りエッジは ▲ (上向き矢頭 + 名前) の 1 行。
 --- compact のときは分岐行を親の箱の直下に置き、子ごとの行間を詰める
 ---@param canvas table
 ---@param index table
@@ -61,7 +61,8 @@ end
 local render_tree
 render_tree = function(canvas, index, name, x, y, ctx, kids_in, compact)
 	if ctx.drawn[name] then
-		local ref = '↪ ' .. name
+		-- 既出: 戻りエッジ (上で描いたノードへ戻る)
+		local ref = '▲ ' .. name
 		for i = 1, vim.fn.strchars(ref) do
 			cput(canvas, y, x + i - 1, vim.fn.strcharpart(ref, i - 1, 1))
 		end
@@ -104,8 +105,8 @@ render_tree = function(canvas, index, name, x, y, ctx, kids_in, compact)
 		last_a_row = a_row
 		local branch = (i == #kids) and '└' or '├'
 		if ctx.drawn[kid] then
-			-- 既出: 参照行 (分岐文字は通常の子と同じ位置に置く)
-			local ref = branch .. '──↪ ' .. kid
+			-- 既出: 戻りエッジ (分岐文字は通常の子と同じ位置に置き、▲ で上へ戻ることを示す)
+			local ref = branch .. '──▲ ' .. kid
 			for j = 1, vim.fn.strchars(ref) do
 				cput(canvas, a_row, rail_x + j - 1, vim.fn.strcharpart(ref, j - 1, 1))
 			end
@@ -249,7 +250,7 @@ return function(g, opts)
 		table.sort(roots)
 		if #roots == 0 then
 			-- 全員が互いに依存する循環の輪。メンバは focus から辿れるので連結、
-			-- 誰か 1 人を root 代わりに描けば輪の残りは ↪ 参照で閉じる
+			-- 誰か 1 人を root 代わりに描けば輪の残りは ▲ の戻りエッジで閉じる
 			local names = vim.tbl_keys(members)
 			table.sort(names)
 			roots[1] = names[1]
@@ -265,7 +266,8 @@ return function(g, opts)
 			end
 		end
 		-- root の森から辿れないノード (循環の輪) は root になれないので、
-		-- そのままでは描かれない。残りを追加の root にする
+		-- そのままでは描かれない。輪 (無向連結成分) ごとに代表 1 人を root にし、
+		-- 残りは輪の中で ▲ 参照として閉じる。代表を複数にすると同じ輪が何度も描かれる
 		local reachable = {}
 		local queue = {}
 		for _, root in ipairs(roots) do
@@ -280,9 +282,27 @@ return function(g, opts)
 				end
 			end
 		end
+		local component_done = {}
 		for _, id in ipairs(index.ids) do
-			if not reachable[id] then
-				table.insert(roots, id)
+			if not reachable[id] and not component_done[id] then
+				table.insert(roots, id) -- ids はソート済みなので成分内で最小の id が代表になる
+				local component = { id }
+				while #component > 0 do
+					local cur = table.remove(component)
+					if not component_done[cur] then
+						component_done[cur] = true
+						for _, u in ipairs(index.inn[cur]) do
+							if not reachable[u] and not component_done[u] then
+								table.insert(component, u)
+							end
+						end
+						for _, d in ipairs(index.out[cur]) do
+							if not reachable[d] and not component_done[d] then
+								table.insert(component, d)
+							end
+						end
+					end
+				end
 			end
 		end
 	end

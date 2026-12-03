@@ -175,11 +175,31 @@ T['ascii']['循環の輪は root 代わりの 1 人から描く'] = function()
 	local joined = table.concat(lines, '\n')
 	eq(joined:find('loop-a', 1, true) ~= nil, true)
 	eq(joined:find('loop-b', 1, true) ~= nil, true)
-	-- 輪は 1 回りだけ描く (箱は各 1 回、↪ 参照行を除いて数える)
+	-- 輪は 1 回りだけ描く (箱は各 1 回、▲ の戻りエッジ行を除いて数える)
 	for _, name in ipairs({ 'loop-a', 'loop-b' }) do
 		local n = 0
 		for _, l in ipairs(lines) do
-			if l:find(name, 1, true) and not l:find('↪', 1, true) then
+			if l:find(name, 1, true) and not l:find('▲', 1, true) then
+				n = n + 1
+			end
+		end
+		eq(n, 1)
+	end
+end
+
+T['ascii']['循環の輪は全体グラフでも 1 回だけ描かれる'] = function()
+	local jgf = {
+		nodes = { { id = 'loop-a' }, { id = 'loop-b' }, { id = 'solo' } },
+		edges = { { source = 'loop-a', target = 'loop-b' }, { source = 'loop-b', target = 'loop-a' } },
+	}
+	local lines = graph.apply('ascii', jgf)
+	local joined = table.concat(lines, '\n')
+	-- 輪の代表だけが root になり、もう片方は ▲ の戻りエッジで閉じる
+	eq(joined:find('──▲ loop-a', 1, true) ~= nil, true)
+	for _, name in ipairs({ 'loop-a', 'loop-b' }) do
+		local n = 0
+		for _, l in ipairs(lines) do
+			if l:find(name, 1, true) and not l:find('▲', 1, true) then
 				n = n + 1
 			end
 		end
