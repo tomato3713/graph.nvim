@@ -194,8 +194,8 @@ T['ascii']['循環の輪は全体グラフでも 1 回だけ描かれる'] = fun
 	}
 	local lines = graph.apply('ascii', jgf)
 	local joined = table.concat(lines, '\n')
-	-- 輪の代表だけが root になり、もう片方は ▲ の戻りエッジで閉じる
-	eq(joined:find('──▲ loop-a', 1, true) ~= nil, true)
+	-- 輪の代表だけが root になり、もう片方は戻りエッジ (▲) で閉じる
+	eq(joined:find('▲', 1, true) ~= nil, true)
 	for _, name in ipairs({ 'loop-a', 'loop-b' }) do
 		local n = 0
 		for _, l in ipairs(lines) do
@@ -205,6 +205,64 @@ T['ascii']['循環の輪は全体グラフでも 1 回だけ描かれる'] = fun
 		end
 		eq(n, 1)
 	end
+end
+
+T['ascii']['循環の戻りエッジは線でターゲットの箱まで接続される'] = function()
+	local jgf = {
+		nodes = { { id = 'loop-a' }, { id = 'loop-b' } },
+		edges = { { source = 'loop-a', target = 'loop-b' }, { source = 'loop-b', target = 'loop-a' } },
+	}
+	local lines = graph.apply('ascii', jgf, { focus = 'loop-a' })
+	-- ▲ はターゲット (loop-a) の箱の下辺に埋め込まれている
+	local ar, ac
+	for i, l in ipairs(lines) do
+		for j = 1, vim.fn.strchars(l) do
+			if vim.fn.strcharpart(l, j - 1, 1) == '▲' then
+				ar, ac = i, j
+			end
+		end
+	end
+	eq(ar ~= nil, true)
+	-- 矢頭の下から縦線が下り、横線の角 (┘) に届く
+	local hr
+	for r = ar + 1, #lines do
+		local ch = vim.fn.strcharpart(lines[r], ac - 1, 1)
+		if ch == '┘' then
+			hr = r
+			break
+		elseif ch ~= '│' then
+			break
+		end
+	end
+	eq(hr ~= nil, true)
+	-- 横線を右に辿ると rail 側の角 (┘) があり、その上は相手の rail (│)
+	local hc
+	for c = ac + 1, vim.fn.strchars(lines[hr]) do
+		local ch = vim.fn.strcharpart(lines[hr], c - 1, 1)
+		if ch == '┘' then
+			hc = c
+			break
+		elseif ch ~= '─' then
+			break
+		end
+	end
+	eq(hc ~= nil, true)
+	eq(vim.fn.strcharpart(lines[hr - 1], hc - 1, 1), '│')
+end
+
+T['ascii']['経路が塞がれている参照はラベルになる'] = function()
+	-- lib → app1 → app2 の順に描かれ、app2 からの戻り (app1 へ) は
+	-- lib の分岐横線と経路が衝突するため線で接続できずラベルになる
+	local jgf = {
+		nodes = { { id = 'lib' }, { id = 'app1' }, { id = 'app2' } },
+		edges = {
+			{ source = 'app1', target = 'lib' },
+			{ source = 'app2', target = 'lib' },
+			{ source = 'app1', target = 'app2' },
+		},
+	}
+	local joined = table.concat(graph.apply('ascii', jgf), '\n')
+	eq(joined:find('──▲ app1', 1, true) ~= nil, true)
 end
 
 T['ascii']['ビューポートに収まらないときは行間を詰める'] = function()

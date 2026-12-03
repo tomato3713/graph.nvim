@@ -87,6 +87,8 @@ render_tree = function(canvas, index, name, x, y, ctx, kids_in, compact)
 	for c = 0, w - 1 do
 		cput(canvas, y + 2, x + c, c == 0 and '└' or (c == w - 1 and '┘' or '─'))
 	end
+	-- 箱の位置を記録する (戻りエッジをこの箱まで線で接続するのに使う)
+	ctx.pos[name] = { y = y, x = x, w = w }
 
 	-- 子 (このプラグインを使う側) がいなければこれで完成
 	local kids = kids_in(name)
@@ -105,10 +107,47 @@ render_tree = function(canvas, index, name, x, y, ctx, kids_in, compact)
 		last_a_row = a_row
 		local branch = (i == #kids) and '└' or '├'
 		if ctx.drawn[kid] then
-			-- 既出: 戻りエッジ (分岐文字は通常の子と同じ位置に置き、▲ で上へ戻ることを示す)
-			local ref = branch .. '──▲ ' .. kid
-			for j = 1, vim.fn.strchars(ref) do
-				cput(canvas, a_row, rail_x + j - 1, vim.fn.strcharpart(ref, j - 1, 1))
+			-- 既出: 戻りエッジ。ターゲットの箱まで線で接続できるなら路由し、
+			-- 経路が塞がっているときは方向付きラベルで代替する
+			local t = ctx.pos[kid]
+			local routed = false
+			if t and t.x + 2 < rail_x and t.y + 2 < a_row then
+				local cx = t.x + 2 -- ターゲット箱の下辺の列。rail より左なので子孫と衝突しない
+				local free = true
+				for r = t.y + 3, a_row - 1 do
+					if cget(canvas, r, cx) ~= nil then
+						free = false
+						break
+					end
+				end
+				if free then
+					for c = cx, rail_x - 1 do
+						if cget(canvas, a_row, c) ~= nil then
+							free = false
+							break
+						end
+					end
+				end
+				if free then
+					-- 矢頭 ▲ をターゲット箱の下辺に埋め込み、縦線で下りて横線で rail へ戻す
+					cput(canvas, t.y + 2, cx, '▲')
+					for r = t.y + 3, a_row - 1 do
+						cput(canvas, r, cx, '│')
+					end
+					cput(canvas, a_row, cx, '┘')
+					for c = cx + 1, rail_x - 1 do
+						cput(canvas, a_row, c, '─')
+					end
+					cput(canvas, a_row, rail_x, (i == #kids) and '┘' or '┤')
+					routed = true
+				end
+			end
+			if not routed then
+				-- 経路が塞がっている: ラベルで参照を示す (描画済みターゲットは必ず上なので ▲)
+				local ref = branch .. '──▲ ' .. kid
+				for j = 1, vim.fn.strchars(ref) do
+					cput(canvas, a_row, rail_x + j - 1, vim.fn.strcharpart(ref, j - 1, 1))
+				end
 			end
 			block_bottom = a_row
 		else
@@ -143,7 +182,7 @@ end
 ---@return { name: string, canvas: table, disp_w: integer, h: integer }
 local render_tree_canvas = function(index, name, kids_in, compact)
 	local canvas = new_canvas()
-	render_tree(canvas, index, name, 0, 1, { drawn = {} }, kids_in, compact)
+	render_tree(canvas, index, name, 0, 1, { drawn = {}, pos = {} }, kids_in, compact)
 	-- 幅は表示幅で測る。CJK が混ざると文字数と表示幅がずれ、折り返し判定が狂う
 	local disp_w = 0
 	for y = 1, canvas.rows do
