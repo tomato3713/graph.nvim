@@ -47,7 +47,8 @@ local cdraw = function(canvas, y, x, ch)
 	end
 end
 
---- ツリーを描く。既出のノードは ↪ 参照 (1 行) になる
+--- ツリーを描く。既出のノードは ↪ 参照 (1 行) になる。
+--- compact のときは分岐行を親の箱の直下に置き、子ごとの行間を詰める
 ---@param canvas table
 ---@param index table
 ---@param name string
@@ -55,9 +56,10 @@ end
 ---@param y integer
 ---@param ctx table { drawn: table<string, boolean> }
 ---@param kids_in fun(name: string): string[]
+---@param compact boolean
 ---@return integer このサブツリーの高さ (行数)
 local render_tree
-render_tree = function(canvas, index, name, x, y, ctx, kids_in)
+render_tree = function(canvas, index, name, x, y, ctx, kids_in, compact)
 	if ctx.drawn[name] then
 		local ref = '↪ ' .. name
 		for i = 1, vim.fn.strchars(ref) do
@@ -97,7 +99,8 @@ render_tree = function(canvas, index, name, x, y, ctx, kids_in)
 	local block_bottom = y + 2
 	local last_a_row = nil
 	for i, kid in ipairs(kids) do
-		local a_row = block_bottom + 2 -- 分岐行 (├─▼ / └─▼)
+		-- 分岐行 (├─▼ / └─▼)。compact なら親の箱の直下に置く
+		local a_row = block_bottom + (compact and 1 or 2)
 		last_a_row = a_row
 		local branch = (i == #kids) and '└' or '├'
 		if ctx.drawn[kid] then
@@ -119,7 +122,7 @@ render_tree = function(canvas, index, name, x, y, ctx, kids_in)
 				cdraw(canvas, a_row, c, '─')
 			end
 			cput(canvas, a_row, center, '▼')
-			local h = render_tree(canvas, index, kid, kid_x, a_row + 1, ctx, kids_in)
+			local h = render_tree(canvas, index, kid, kid_x, a_row + 1, ctx, kids_in, compact)
 			block_bottom = a_row + h
 		end
 	end
@@ -135,10 +138,11 @@ end
 ---@param index table
 ---@param name string
 ---@param kids_in fun(name: string): string[]
+---@param compact boolean
 ---@return { name: string, canvas: table, disp_w: integer, h: integer }
-local render_tree_canvas = function(index, name, kids_in)
+local render_tree_canvas = function(index, name, kids_in, compact)
 	local canvas = new_canvas()
-	render_tree(canvas, index, name, 0, 1, { drawn = {} }, kids_in)
+	render_tree(canvas, index, name, 0, 1, { drawn = {} }, kids_in, compact)
 	-- 幅は表示幅で測る。CJK が混ざると文字数と表示幅がずれ、折り返し判定が狂う
 	local disp_w = 0
 	for y = 1, canvas.rows do
@@ -160,8 +164,9 @@ end
 --- 低い木を詰める。それでも幅 max_w を超えるなら新しい棚を起こす
 ---@param trees { name: string, canvas: table, disp_w: integer, h: integer }[]
 ---@param max_w integer
+---@param compact boolean
 ---@return table
-local pack_forest = function(trees, max_w)
+local pack_forest = function(trees, max_w, compact)
 	table.sort(trees, function(a, b)
 		if a.h ~= b.h then
 			return a.h > b.h
@@ -204,7 +209,7 @@ local pack_forest = function(trees, max_w)
 			-- 次の木の開始は表示幅基準 (文字数 ≤ 表示幅なので必ず右に空く)
 			x = x + t.disp_w + 2
 		end
-		y = y + s.h + 1 -- 棚間の空行
+		y = y + s.h + (compact and 0 or 1) -- 棚間の空行
 	end
 	return canvas
 end
@@ -282,11 +287,25 @@ return function(g, opts)
 		end
 	end
 
-	local trees = {}
-	for _, root in ipairs(roots) do
-		table.insert(trees, render_tree_canvas(index, root, kids_in))
+	-- 端末の幅に合わせて折り返す (float が幅を columns × 0.9 に制限するため)
+	local max_w = math.max(40, math.floor(vim.o.columns * 0.9) - 6)
+	-- 高さの予算: float の高さ制限 (lines × 0.9) からサマリ (2) と枠 (2) と余白を引く
+	local budget = math.floor(vim.o.lines * 0.9) - 5
+
+	local build = function(compact)
+		local trees = {}
+		for _, root in ipairs(roots) do
+			table.insert(trees, render_tree_canvas(index, root, kids_in, compact))
+		end
+		return pack_forest(trees, max_w, compact)
 	end
-	local canvas = pack_forest(trees, math.max(40, math.floor(vim.o.columns * 0.9) - 6))
+
+	-- まずゆとりのある間隔で描き、ビューポートに収まらないときだけ詰める。
+	-- 全プラグインを一目で把握するにはスクロールさせないことが優先
+	local canvas = build(false)
+	if canvas.rows > budget then
+		canvas = build(true)
+	end
 
 	local lines = {}
 	for r = 1, canvas.rows do

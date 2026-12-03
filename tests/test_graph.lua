@@ -187,6 +187,28 @@ T['ascii']['循環の輪は root 代わりの 1 人から描く'] = function()
 	end
 end
 
+T['ascii']['ビューポートに収まらないときは行間を詰める'] = function()
+	local jgf = { nodes = { { id = 'solo-a' }, { id = 'solo-b' } }, edges = {} }
+	-- lines が小さいと高さの予算を超えるので、棚間の空行が詰められる
+	local saved = vim.o.lines
+	vim.o.lines = 13
+	local lines = graph.apply('ascii', jgf)
+	vim.o.lines = saved
+	local ya, yb
+	for i, l in ipairs(lines) do
+		if l:find('solo-a', 1, true) then
+			ya = i
+		end
+		if l:find('solo-b', 1, true) then
+			yb = i
+		end
+	end
+	eq(ya ~= nil and yb ~= nil, true)
+	-- 詰め描画: 3 行の棚が 2 つ、隙間無し (ゆとりありなら 7 行)
+	eq(#lines, 6)
+	eq(yb - ya, 3)
+end
+
 -- ---- dot view ----
 T['dot'] = MiniTest.new_set()
 
