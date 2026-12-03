@@ -297,6 +297,11 @@ end
 T['sinks'] = MiniTest.new_set()
 
 T['sinks']['clip は + レジスタに入れる'] = function()
+	-- クリップボードプロバイダが無い環境 (x11 無しの CI 等) では setreg が機能しない
+	vim.fn.setreg('+', 'probe')
+	if vim.fn.getreg('+') ~= 'probe' then
+		return
+	end
 	graph.emit('clip', { 'l1', 'l2' }, {})
 	eq(vim.fn.getreg('+'), 'l1\nl2')
 end
