@@ -1,0 +1,34 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run luacheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua-check
+          luacheck .
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows / macOS / Linux のどこでも動くことを保証する
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: rhysd/action-setup-vim@v1
+        with:
+          neovim: true
+          version: stable
+      - name: run tests
+        shell: bash
+        run: nvim --headless --noplugin -u tests/minimal_init.lua -c "lua MiniTest.run()"
